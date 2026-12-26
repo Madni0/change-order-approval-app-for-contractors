@@ -1,0 +1,11 @@
+{
+  "_note": "FICTIONAL sample data. POST to /api/jobs/1/change-orders (or /api/inbound from n8n).",
+  "title": "Add 2 pendant lights over island",
+  "reason": "Homeowner request during rough-in",
+  "items": [
+    {"label": "Pendant light, supplied + fitted", "qty": 2, "unit_price": 185},
+    {"label": "Electrician (hours)", "qty": 3, "unit_price": 90}
+  ],
+  "days_added": 1,
+  "created_by": "Sam (site lead)"
+}

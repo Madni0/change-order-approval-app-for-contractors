@@ -1,0 +1,41 @@
+{
+  "name": "Change Order Approval - send, notify, remind (template)",
+  "nodes": [
+    {
+      "parameters": { "httpMethod": "POST", "path": "change-order-events", "options": {} },
+      "id": "a1", "name": "App event (webhook)", "type": "n8n-nodes-base.webhook", "typeVersion": 2, "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "rules": { "values": [
+          { "conditions": { "conditions": [ { "leftValue": "={{ $json.body.channel }}", "rightValue": "sms", "operator": { "type": "string", "operation": "equals" } } ] }, "outputKey": "sms" },
+          { "conditions": { "conditions": [ { "leftValue": "={{ $json.body.channel }}", "rightValue": "email", "operator": { "type": "string", "operation": "equals" } } ] }, "outputKey": "email" }
+        ] }, "options": {}
+      },
+      "id": "a2", "name": "SMS or email?", "type": "n8n-nodes-base.switch", "typeVersion": 3, "position": [220, 0]
+    },
+    {
+      "parameters": { "from": "={{ $env.TWILIO_FROM }}", "to": "={{ $json.body.to }}", "message": "={{ $json.body.body }}", "options": {} },
+      "id": "a3", "name": "Text homeowner (Twilio)", "type": "n8n-nodes-base.twilio", "typeVersion": 1, "position": [460, -100]
+    },
+    {
+      "parameters": { "sendTo": "={{ $json.body.to }}", "subject": "={{ $json.body.subject }}", "message": "={{ $json.body.body }}", "options": {} },
+      "id": "a4", "name": "Email (Gmail)", "type": "n8n-nodes-base.gmail", "typeVersion": 2.1, "position": [460, 100]
+    },
+    {
+      "parameters": { "rule": { "interval": [ { "field": "hours", "hoursInterval": 1 } ] } },
+      "id": "b1", "name": "Every hour", "type": "n8n-nodes-base.scheduleTrigger", "typeVersion": 1.2, "position": [0, 300]
+    },
+    {
+      "parameters": { "method": "POST", "url": "={{ $env.CHANGE_ORDER_APP_URL }}/api/run-reminders", "options": {} },
+      "id": "b2", "name": "Run 24 h / 72 h reminders", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.2, "position": [220, 300]
+    }
+  ],
+  "connections": {
+    "App event (webhook)": { "main": [ [ { "node": "SMS or email?", "type": "main", "index": 0 } ] ] },
+    "SMS or email?": { "main": [ [ { "node": "Text homeowner (Twilio)", "type": "main", "index": 0 } ], [ { "node": "Email (Gmail)", "type": "main", "index": 0 } ] ] },
+    "Every hour": { "main": [ [ { "node": "Run 24 h / 72 h reminders", "type": "main", "index": 0 } ] ] }
+  },
+  "settings": {},
+  "meta": { "note": "Template, not executed in the demo. Set N8N_WEBHOOK_URL in the app to this webhook's production URL; set TWILIO_FROM and CHANGE_ORDER_APP_URL in n8n." }
+}

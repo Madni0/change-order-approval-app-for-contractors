@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Change orders · Office</title><link rel="stylesheet" href="/static/style.css"></head>
+<body><div class="dash">
+  <div class="topbar"><div class="logo">O</div><div style="flex:1"><div style="font-weight:700" id="company">Office dashboard</div>
+    <div class="muted" style="font-size:13px" id="jobline"></div></div>
+    <a href="/invoice" style="font-size:13px;font-weight:600;color:var(--brand)">Final invoice →</a></div>
+  <div class="totals">
+    <div class="tile"><div class="k">Original contract</div><div class="v" id="orig">-</div></div>
+    <div class="tile"><div class="k">Signed changes</div><div class="v" id="appr">-</div></div>
+    <div class="tile" style="background:var(--ink);color:#fff"><div class="k" style="color:#aab4bf">Revised contract</div><div class="v" id="rev" data-testid="revised">-</div></div>
+    <div class="tile"><div class="k">Waiting for signature</div><div class="v" id="pend" data-testid="pending">-</div></div>
+  </div>
+  <div class="muted" style="font-size:13px;margin:-2px 0 12px" id="finish"></div>
+  <div id="list"></div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const fdate=s=>new Date(s+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric'});
+const ftime=s=>new Date(s).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+const label={sent:'Sent',viewed:'Viewed, not signed',approved:'Signed',declined:'Declined',void:'Replaced'};
+let prev={};window.__changes=[];
+async function tick(){
+  try{const r=await fetch('/api/jobs/1');const d=await r.json();render(d)}catch(e){}
+}
+function render(d){
+  $('company').textContent=d.job.company;$('jobline').textContent=`${d.job.name} · ${d.job.client_name} · ${d.job.address}`;
+  $('orig').textContent=d.original;$('appr').textContent=d.approved_total;$('rev').textContent=d.revised_contract;
+  $('pend').textContent=d.pending_count?`${d.pending_count} · ${d.pending_total}`:'0';
+  $('finish').textContent=`Finish date: ${fdate(d.revised_finish)} (signed changes included)`;
+  const cos=[...d.change_orders].reverse();
+  $('list').innerHTML=cos.map(c=>{
+    const changed=prev[c.id]&&prev[c.id]!==c.status;
+    const st=`<span class="pill s-${c.status}" data-testid="status-${c.number}">${label[c.status]}</span>`;
+    const flag=c.status==='approved'?`<div class="go">Signed by ${c.signer_name} · ${ftime(c.decided_at)} · locked <span class="mono">${c.record_hash.slice(0,10)}</span></div>`
+      :(c.status==='sent'||c.status==='viewed')?`<div class="hold">On hold: crew waits for the signature</div>`:'';
+    const trail=c.events.slice(-4).map(e=>`<div>${ftime(e.at)} · ${e.type}${e.detail?' · '+e.detail:''}</div>`).join('');
+    return `<div class="co ${changed?'flash':''}" data-testid="co-${c.number}"><div class="head"><div class="t">#${c.number} ${c.title}</div>${st}</div>
+      <div class="meta">${c.amount}${c.days_added?` · +${c.days_added} day${c.days_added>1?'s':''}`:''} · v${c.version}</div>${flag}<div class="trail">${trail}</div></div>`}).join('');
+  d.change_orders.forEach(c=>{if(prev[c.id]!==c.status)window.__changes.push({id:c.id,status:c.status,t:performance.now()});prev[c.id]=c.status});
+}
+tick();setInterval(tick,1000);
+</script></body></html>

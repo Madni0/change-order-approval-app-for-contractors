@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>New change order</title><link rel="stylesheet" href="/static/style.css"></head>
+<body><div class="phone">
+  <div class="topbar"><div class="logo">O</div><div><div style="font-weight:700">New change order</div>
+    <div class="muted" style="font-size:13px" id="jobline">Loading job...</div></div></div>
+
+  <div class="card" id="form">
+    <label for="title">What changes</label>
+    <input id="title" data-testid="title" placeholder="e.g. Add 2 pendant lights over island">
+    <label for="reason">Why</label>
+    <textarea id="reason" data-testid="reason" placeholder="Homeowner request / found on site"></textarea>
+    <div id="items"></div>
+    <button class="btn ghost" style="margin-top:10px;padding:10px" data-testid="add-line" onclick="addLine()">+ Add line</button>
+    <div class="row">
+      <div><label for="days">Days added</label><input id="days" data-testid="days" type="number" value="0"></div>
+      <div><label>Price</label><div class="big" id="total" data-testid="total" style="padding-top:4px">$0.00</div></div>
+    </div>
+    <div style="height:14px"></div>
+    <button class="btn" id="send" data-testid="send" onclick="send()">Send to homeowner for signature</button>
+  </div>
+
+  <div class="card done" id="sent" style="display:none">
+    <div class="tick">&#10003;</div>
+    <h2 style="font-size:20px">Sent for signature</h2>
+    <p class="muted" id="sentline" style="font-size:14px"></p>
+    <div class="hold" style="text-align:left">Don't start this change until it is signed.</div>
+  </div>
+</div>
+<script>
+let CUR='$';
+const fmt=c=>CUR+(c/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+function addLine(label='',qty=1,price=''){
+  const d=document.createElement('div');d.className='row li';d.style.marginTop='8px';
+  const n=document.querySelectorAll('.li').length;
+  d.innerHTML=`<input style="flex:2.2" placeholder="Item" data-testid="label-${n}" value="${label}">
+    <input style="flex:.7" type="number" placeholder="Qty" data-testid="qty-${n}" value="${qty}">
+    <input style="flex:1.1" type="number" placeholder="Price" data-testid="price-${n}" value="${price}">`;
+  document.getElementById('items').appendChild(d);
+  d.querySelectorAll('input').forEach(i=>i.addEventListener('input',calc));
+}
+function lines(){return [...document.querySelectorAll('.li')].map(r=>{const v=r.querySelectorAll('input');
+  return {label:v[0].value.trim(),qty:parseFloat(v[1].value||'0'),unit_price:parseFloat(v[2].value||'0')}}).filter(l=>l.label&&l.qty>0)}
+function calc(){document.getElementById('total').textContent=fmt(lines().reduce((s,l)=>s+Math.round(l.qty*l.unit_price*100),0))}
+async function load(){const r=await fetch('/api/jobs/1');const j=await r.json();CUR=j.currency;
+  document.getElementById('jobline').textContent=`${j.job.name} · ${j.job.client_name}`;calc()}
+async function send(){
+  const b=document.getElementById('send');b.disabled=true;
+  const body={title:document.getElementById('title').value,reason:document.getElementById('reason').value,
+    items:lines(),days_added:parseInt(document.getElementById('days').value||'0'),created_by:'Sam (site lead)'};
+  const r=await fetch('/api/jobs/1/change-orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  if(!r.ok){b.disabled=false;alert('Check the form');return}
+  const j=await r.json();
+  document.getElementById('form').style.display='none';document.getElementById('sent').style.display='block';
+  document.getElementById('sentline').textContent=`Change order #${j.number} (${j.amount}) was texted and emailed to the homeowner.`;
+}
+addLine();load();
+</script></body></html>

@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Final invoice</title><link rel="stylesheet" href="/static/style.css"></head>
+<body><div class="dash">
+  <div class="topbar"><div class="logo">O</div><div style="flex:1"><div style="font-weight:700">Final invoice</div>
+    <div class="muted" style="font-size:13px" id="jobline"></div></div></div>
+  <div class="card">
+    <div class="muted" style="font-size:13px;margin-bottom:6px">Built only from the contract and signed change orders</div>
+    <table id="tbl"></table>
+    <div class="line" style="font-size:18px;font-weight:700;margin-top:6px"><span>Total due</span><span id="total" data-testid="inv-total"></span></div>
+  </div>
+  <div class="card" id="nb" style="display:none"><div style="font-weight:600;margin-bottom:6px">Not billed (not signed)</div><div id="nblist" class="muted" style="font-size:14px"></div></div>
+</div>
+<script>
+fetch('/api/jobs/1/invoice').then(r=>r.json()).then(d=>{
+  document.getElementById('jobline').textContent=`${d.job} · ${d.client}`;
+  document.getElementById('tbl').innerHTML=d.lines.map(l=>`<tr><td>${l.label}<div class="muted" style="font-size:12px">${l.ref==='contract'?'signed contract':l.ref}</div></td><td class="r">${l.amount}</td></tr>`).join('');
+  document.getElementById('total').textContent=d.total;
+  if(d.not_billed.length){document.getElementById('nb').style.display='block';
+    document.getElementById('nblist').innerHTML=d.not_billed.map(n=>`<div>${n.label} · ${n.amount} · ${n.status}</div>`).join('')}
+});
+</script></body></html>

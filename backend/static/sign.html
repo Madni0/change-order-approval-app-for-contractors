@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Review change order</title><link rel="stylesheet" href="/static/style.css"></head>
+<body><div class="phone">
+  <div class="topbar"><div class="logo">O</div><div><div style="font-weight:700" id="company">...</div>
+    <div class="muted" style="font-size:13px" id="jobline"></div></div></div>
+
+  <div id="view" style="display:none">
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div class="muted" style="font-size:13px;font-weight:600" id="conum"></div><span class="pill s-sent" id="status">Waiting for you</span></div>
+      <h2 style="font-size:20px;margin:6px 0 4px" id="title" data-testid="co-title"></h2>
+      <div class="muted" style="font-size:14px" id="reason"></div>
+      <div style="margin-top:10px" id="items"></div>
+      <div class="line" style="font-weight:700;font-size:16px"><span>This change</span><span id="amount" data-testid="amount"></span></div>
+    </div>
+    <div class="card">
+      <div class="kv"><span>Contract now</span><b id="cnow"></b></div>
+      <div class="kv"><span>Contract if you sign</span><b id="cnext" class="delta"></b></div>
+      <div class="kv"><span>Finish date</span><b id="fin"></b></div>
+    </div>
+    <div class="card" id="signcard">
+      <label for="name" style="margin-top:0">Your full name</label>
+      <input id="name" data-testid="name" autocomplete="name">
+      <label>Sign with your finger</label>
+      <canvas id="pad" data-testid="pad"></canvas>
+      <div class="check"><input type="checkbox" id="consent" data-testid="consent"><span>I agree to sign electronically and get my copy by email.</span></div>
+      <button class="btn" id="approve" data-testid="approve" onclick="approve()">Approve &amp; sign</button>
+      <button class="btn ghost" style="margin-top:8px" onclick="decline()">Decline</button>
+    </div>
+  </div>
+
+  <div class="card done" id="done" style="display:none">
+    <div class="tick">&#10003;</div>
+    <h2 style="font-size:20px" id="donetitle">Signed. Thank you!</h2>
+    <p class="muted" style="font-size:14px" id="doneline"></p>
+    <div class="mono muted" id="rec"></div>
+  </div>
+  <div class="card" id="summary" style="display:none">
+    <div style="font-weight:600;margin-bottom:4px">What you signed</div>
+    <div class="kv"><span id="s_title"></span><b id="s_amt"></b></div>
+    <div class="kv"><span>New contract total</span><b id="s_total"></b></div>
+    <div class="kv"><span>New finish date</span><b id="s_fin"></b></div>
+    <div class="kv"><span>Signed</span><b id="s_at"></b></div>
+  </div>
+</div>
+<script>
+const token=location.pathname.split('/').pop();
+const $=id=>document.getElementById(id);
+const fdate=s=>new Date(s+'T12:00:00').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'});
+let inked=false;
+async function load(){
+  const r=await fetch('/api/co/'+token);if(!r.ok){$('company').textContent='Link not found';return}
+  const d=await r.json(),c=d.change_order;window.D=d;
+  $('company').textContent=d.company;$('jobline').textContent=`${d.job} · ${d.address}`;
+  $('conum').textContent=`CHANGE ORDER #${c.number}`+(c.version>1?` (version ${c.version})`:'');
+  $('title').textContent=c.title;$('reason').textContent=c.reason;
+  $('items').innerHTML=c.items.map(i=>`<div class="line"><span>${i.label}${i.qty!=1?` × ${i.qty}`:''}</span><span>${i.line}</span></div>`).join('');
+  $('amount').textContent=c.amount;$('cnow').textContent=d.contract_now;$('cnext').textContent=d.contract_if_signed;
+  $('fin').innerHTML=d.finish_if_signed===d.finish_now?fdate(d.finish_now)+' (no change)':`${fdate(d.finish_now)} → <span class="delta">${fdate(d.finish_if_signed)}</span>`;
+  $('view').style.display='block';
+  if(c.status!=='sent'&&c.status!=='viewed'){$('signcard').style.display='none';
+    $('status').className='pill s-'+c.status;$('status').textContent=c.status==='void'?'Replaced by a newer version':c.status;}
+}
+const pad=$('pad'),ctx=pad.getContext('2d');
+function sizePad(){const r=pad.getBoundingClientRect(),s=window.devicePixelRatio||1;pad.width=r.width*s;pad.height=r.height*s;ctx.scale(s,s);
+  ctx.lineWidth=2.6;ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle='#1b2a6b'}
+let drawing=false;
+pad.addEventListener('pointerdown',e=>{drawing=true;const r=pad.getBoundingClientRect();ctx.beginPath();ctx.moveTo(e.clientX-r.left,e.clientY-r.top)});
+pad.addEventListener('pointermove',e=>{if(!drawing)return;const r=pad.getBoundingClientRect();ctx.lineTo(e.clientX-r.left,e.clientY-r.top);ctx.stroke();inked=true});
+addEventListener('pointerup',()=>drawing=false);
+async function approve(){
+  if(!$('name').value.trim()||!inked||!$('consent').checked){alert('Please add your name, signature and tick the box.');return}
+  $('approve').disabled=true;
+  const r=await fetch(`/api/co/${token}/approve`,{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({signer_name:$('name').value.trim(),signature:pad.toDataURL('image/png'),consent:true})});
+  const j=await r.json();if(!r.ok){alert(j.detail);$('approve').disabled=false;return}
+  $('view').style.display='none';$('done').style.display='block';
+  $('doneline').textContent='Your signed copy is on its way by email. The crew can start this change.';
+  $('rec').textContent='Record '+j.record_hash.slice(0,16);
+  const c=D.change_order;$('s_title').textContent=`#${c.number} ${c.title}`;$('s_amt').textContent=c.amount;
+  $('s_total').textContent=D.contract_if_signed;$('s_fin').textContent=fdate(D.finish_if_signed);
+  $('s_at').textContent=new Date(j.signed_at).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+  $('summary').style.display='block';
+}
+async function decline(){const reason=prompt('Reason (optional)')||'';
+  await fetch(`/api/co/${token}/decline`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({reason})});
+  $('view').style.display='none';$('done').style.display='block';$('donetitle').textContent='Declined';
+  $('doneline').textContent='The contractor has been told not to start this change.';}
+load().then(sizePad);
+</script></body></html>
